@@ -1,5 +1,8 @@
 import os
+import shutil
+import tempfile
 import unittest
+from unittest.mock import patch
 
 import pytest
 
@@ -29,3 +32,41 @@ class TestMackup(unittest.TestCase):
         with pytest.raises(SystemExit) as excinfo:
             mckp.get_apps_to_backup(ApplicationsDatabase())
         assert "this-app-does-not-exist" in str(excinfo.value)
+
+
+class TestMackupCustomAppNames(unittest.TestCase):
+    def setUp(self):
+        self.home = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.home, True)
+        patcher = patch.dict(os.environ, {"HOME": self.home})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        os.environ.pop("XDG_CONFIG_HOME", None)
+        os.environ.pop("MACKUP_CONFIG", None)
+
+        custom_apps_dir = os.path.join(self.home, ".mackup")
+        os.makedirs(custom_apps_dir)
+        for app_name in ("MyApp", "OtherApp"):
+            with open(os.path.join(custom_apps_dir, f"{app_name}.cfg"), "w") as f:
+                f.write(f"[application]\nname = {app_name}\n")
+
+    def test_get_apps_to_backup_matches_custom_apps_ignoring_case(self):
+        # The config file lowercases the names it reads: MyApp must still be
+        # found, and OtherApp still ignored
+        with open(os.path.join(self.home, ".mackup.cfg"), "w") as f:
+            f.write(
+                "[storage]\n"
+                "engine = file_system\n"
+                "path = some/folder\n"
+                "\n"
+                "[applications_to_sync]\n"
+                "MyApp\n"
+                "OtherApp\n"
+                "vim\n"
+                "\n"
+                "[applications_to_ignore]\n"
+                "OtherApp\n",
+            )
+
+        mckp = Mackup()
+        assert mckp.get_apps_to_backup(ApplicationsDatabase()) == {"MyApp", "vim"}

@@ -186,6 +186,30 @@ class ApplicationsDatabase:
 
         return app_names
 
+    def match_app_name(self, name: str) -> str:
+        """
+        Return the application name that matches name, ignoring case if needed.
+
+        The config file parser lowercases the application names, so a custom
+        application with capitals in its name (e.g. MyApp.cfg) only matches
+        when ignoring case. An exact match wins. A name matching no app, or
+        several apps, is returned as is.
+
+        Args:
+            name (str)
+
+        Returns:
+            str
+        """
+        if name in self.apps:
+            return name
+
+        matches: list[str] = [app for app in self.apps if app.lower() == name.lower()]
+        if len(matches) == 1:
+            return matches[0]
+
+        return name
+
     def get_pretty_app_names(self) -> set[str]:
         """
         Return the list of pretty app names that are available in the database.

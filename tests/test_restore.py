@@ -1,0 +1,96 @@
+"""Test restoring custom applications on a new machine."""
+
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from mackup import main, utils
+
+
+class TestRestoreCustomApps(unittest.TestCase):
+    """`mackup restore` must set up custom apps on a new machine.
+
+    On a new machine the only local file is the mackup config; the custom
+    application definitions only exist in the mackup folder backup, so they
+    are unknown until the mackup app itself has been restored.
+    """
+
+    def setUp(self):
+        self.tmpdir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmpdir, True)
+
+        self.home = os.path.join(self.tmpdir, "home")
+        storage = os.path.join(self.tmpdir, "storage")
+        mackup_folder = os.path.join(storage, "Mackup")
+        os.makedirs(self.home)
+        os.makedirs(os.path.join(mackup_folder, ".mackup"))
+
+        config = (
+            "[storage]\n"
+            "engine = file_system\n"
+            f"path = {storage}\n"
+            "directory = Mackup\n"
+            "\n"
+            "[applications_to_sync]\n"
+            "mackup\n"
+            "mycustom\n"
+        )
+        # The config file on the new machine, and its backup copy
+        with open(os.path.join(self.home, ".mackup.cfg"), "w") as f:
+            f.write(config)
+        with open(os.path.join(mackup_folder, ".mackup.cfg"), "w") as f:
+            f.write(config)
+
+        # A custom application, only defined in the mackup folder backup
+        with open(os.path.join(mackup_folder, ".mackup", "mycustom.cfg"), "w") as f:
+            f.write(
+                "[application]\n"
+                "name = MyCustom\n"
+                "\n"
+                "[configuration_files]\n"
+                ".mycustomrc\n",
+            )
+        with open(os.path.join(mackup_folder, ".mycustomrc"), "w") as f:
+            f.write("custom app config\n")
+
+        self.original_home = os.environ.get("HOME")
+        os.environ["HOME"] = self.home
+        self.addCleanup(self._restore_home)
+
+        # These may be set on some user's systems
+        self.original_xdg = os.environ.pop("XDG_CONFIG_HOME", None)
+        self.addCleanup(self._restore_xdg)
+        self.original_mackup_config = os.environ.pop("MACKUP_CONFIG", None)
+        self.addCleanup(self._restore_mackup_config)
+
+        self.original_force_yes = utils.FORCE_YES
+        self.addCleanup(self._restore_force_yes)
+
+    def _restore_home(self):
+        if self.original_home is not None:
+            os.environ["HOME"] = self.original_home
+        else:
+            os.environ.pop("HOME", None)
+
+    def _restore_xdg(self):
+        if self.original_xdg is not None:
+            os.environ["XDG_CONFIG_HOME"] = self.original_xdg
+
+    def _restore_mackup_config(self):
+        if self.original_mackup_config is not None:
+            os.environ["MACKUP_CONFIG"] = self.original_mackup_config
+
+    def _restore_force_yes(self):
+        utils.FORCE_YES = self.original_force_yes
+
+    def test_restore_sets_up_custom_apps_on_a_new_machine(self):
+        with patch.object(sys, "argv", ["mackup", "restore", "--force"]):
+            main.main()
+
+        # The mackup app and the custom app are both restored
+        assert os.path.isfile(os.path.join(self.home, ".mackup", "mycustom.cfg"))
+        with open(os.path.join(self.home, ".mycustomrc")) as f:
+            assert f.read() == "custom app config\n"

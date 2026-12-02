@@ -202,20 +202,19 @@ def _cmd_link_install(args: dict[str, Any], ctx: _Context) -> None:
 
 
 def _cmd_link_uninstall(args: dict[str, Any], ctx: _Context) -> None:
-    # Validate any named application before the env check, so an unknown
-    # name fails cleanly before any prompt or side effect.
-    named_apps = (
-        _resolve_apps(args["<application>"], ctx) if args["<application>"] else None
-    )
+    # Resolve and validate the target apps before the env check, so an
+    # unknown application name, given on the command line or listed in the
+    # config file, fails cleanly before any prompt or side effect.
+    app_names = _resolve_apps(args["<application>"], ctx)
 
     # Check the env where the command is being run
     ctx.mckp.check_for_usable_restore_env()
 
-    if named_apps is not None:
+    if args["<application>"]:
         # Unlink only the named application, leaving the rest of Mackup
         # (and the Mackup config itself) in place. No global confirmation
         # is needed since the user explicitly scoped the uninstall.
-        _run_action(ctx, named_apps, "link_uninstall")
+        _run_action(ctx, app_names, "link_uninstall")
 
     elif ctx.dry_run or (
         utils.confirm(
@@ -228,7 +227,6 @@ def _cmd_link_uninstall(args: dict[str, Any], ctx: _Context) -> None:
     ):
         # Uninstall the apps except Mackup, which we'll uninstall last, to
         # keep the settings as long as possible
-        app_names = ctx.mckp.get_apps_to_backup()
         app_names.discard(MACKUP_APP_NAME)
 
         _run_action(ctx, app_names, "link_uninstall")

@@ -14,12 +14,18 @@ from .constants import APPS_DIR, CUSTOM_APPS_DIR, CUSTOM_APPS_DIR_XDG
 class ApplicationsDatabase:
     """Database containing all the configured applications."""
 
-    def __init__(self) -> None:
-        """Create a ApplicationsDatabase instance."""
+    def __init__(self, custom_apps_dir: str | None = None) -> None:
+        """
+        Create a ApplicationsDatabase instance.
+
+        Args:
+            custom_apps_dir (str or None): Folder to read the custom
+                applications from, in place of the legacy ~/.mackup/ folder.
+        """
         # Build the dict that will contain the properties of each application
         self.apps: dict[str, dict[str, str | set[str]]] = {}
 
-        for config_file in ApplicationsDatabase.get_config_files():
+        for config_file in ApplicationsDatabase.get_config_files(custom_apps_dir):
             config: configparser.ConfigParser = configparser.ConfigParser(
                 allow_no_value=True,
             )
@@ -71,7 +77,7 @@ class ApplicationsDatabase:
                         config_files.add(xdg_path)
 
     @staticmethod
-    def get_config_files() -> set[str]:
+    def get_config_files(custom_apps_dir: str | None = None) -> set[str]:
         """
         Return the application configuration files.
 
@@ -83,6 +89,10 @@ class ApplicationsDatabase:
         having a priority over stock config. Legacy custom apps directory
         (~/.mackup/) takes priority over XDG location.
 
+        Args:
+            custom_apps_dir (str or None): Folder to read the custom
+                applications from, in place of the legacy ~/.mackup/ folder.
+
         Returns:
             set of strings.
         """
@@ -92,7 +102,9 @@ class ApplicationsDatabase:
         )
 
         # Legacy custom apps directory: ~/.mackup/
-        legacy_custom_apps_dir: str = os.path.join(os.environ["HOME"], CUSTOM_APPS_DIR)
+        legacy_custom_apps_dir: str = custom_apps_dir or os.path.join(
+            os.environ["HOME"], CUSTOM_APPS_DIR,
+        )
 
         # XDG custom apps directory: $XDG_CONFIG_HOME/mackup/applications/
         xdg_config_home: str = os.environ.get(

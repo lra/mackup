@@ -1,5 +1,7 @@
 """Test restoring custom applications on a new machine."""
 
+import contextlib
+import io
 import os
 import shutil
 import sys
@@ -94,3 +96,29 @@ class TestRestoreCustomApps(unittest.TestCase):
         assert os.path.isfile(os.path.join(self.home, ".mackup", "mycustom.cfg"))
         with open(os.path.join(self.home, ".mycustomrc")) as f:
             assert f.read() == "custom app config\n"
+
+    def test_dry_run_restore_lists_custom_apps_on_a_new_machine(self):
+        # A dry run restores nothing, so the custom app definition is only in
+        # the mackup folder: it must still be found, not reported unsupported
+        buffer = io.StringIO()
+        with (
+            patch.object(sys, "argv", ["mackup", "restore", "--dry-run"]),
+            contextlib.redirect_stdout(buffer),
+        ):
+            main.main()
+
+        assert "Recovering .mycustomrc ..." in buffer.getvalue()
+        assert not os.path.exists(os.path.join(self.home, ".mackup"))
+        assert not os.path.exists(os.path.join(self.home, ".mycustomrc"))
+
+    def test_dry_run_link_lists_custom_apps_on_a_new_machine(self):
+        buffer = io.StringIO()
+        with (
+            patch.object(sys, "argv", ["mackup", "link", "--dry-run"]),
+            contextlib.redirect_stdout(buffer),
+        ):
+            main.main()
+
+        assert "Restoring .mycustomrc ..." in buffer.getvalue()
+        assert not os.path.exists(os.path.join(self.home, ".mackup"))
+        assert not os.path.exists(os.path.join(self.home, ".mycustomrc"))

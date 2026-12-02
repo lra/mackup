@@ -45,6 +45,7 @@ See https://github.com/lra/mackup/tree/master/doc for more information.
 
 """
 
+import os
 import sys
 from dataclasses import dataclass
 from typing import Any
@@ -54,7 +55,7 @@ from docopt import docopt
 from . import utils
 from .application import ApplicationProfile
 from .appsdb import ApplicationsDatabase
-from .constants import MACKUP_APP_NAME, VERSION
+from .constants import CUSTOM_APPS_DIR, MACKUP_APP_NAME, VERSION
 from .mackup import Mackup
 
 
@@ -102,7 +103,7 @@ def _resolve_apps(app_name: str | None, ctx: _Context) -> set[str]:
         if app_name not in ctx.app_db.get_app_names():
             sys.exit(f"Unsupported application: {app_name}")
         return {app_name}
-    return ctx.mckp.get_apps_to_backup()
+    return ctx.mckp.get_apps_to_backup(ctx.app_db)
 
 
 def _run_action(ctx: _Context, app_names: set[str], action: str) -> None:
@@ -178,10 +179,17 @@ def _restore_or_link(args: dict[str, Any], ctx: _Context, action: str) -> None:
     # Initialize again the apps db, as the restored Mackup config might
     # have added custom applications
     ctx.mckp = Mackup(ctx.config_file)
-    ctx.app_db = ApplicationsDatabase()
+    custom_apps_dir = None
+    if ctx.dry_run:
+        # A dry run restored nothing: read the custom applications from the
+        # Mackup folder, where a real run would have restored them from.
+        backup_apps_dir = os.path.join(ctx.mckp.mackup_folder, CUSTOM_APPS_DIR)
+        if os.path.isdir(backup_apps_dir):
+            custom_apps_dir = backup_apps_dir
+    ctx.app_db = ApplicationsDatabase(custom_apps_dir)
 
     # Restore the rest of the app configs, using the restored Mackup config
-    app_names = ctx.mckp.get_apps_to_backup()
+    app_names = ctx.mckp.get_apps_to_backup(ctx.app_db)
     # Mackup has already been done
     app_names.discard(MACKUP_APP_NAME)
 

@@ -181,10 +181,13 @@ def _restore_or_link(args: dict[str, Any], ctx: _Context, action: str) -> None:
     ctx.mckp = Mackup(ctx.config_file)
     custom_apps_dir = None
     if ctx.dry_run:
-        # A dry run restored nothing: read the custom applications from the
-        # Mackup folder, where a real run would have restored them from.
+        # A dry run restored nothing, so on a new machine the custom
+        # applications are still only in the Mackup folder: read them from
+        # there. An existing ~/.mackup/ is kept, as a dry run can't know if
+        # the real run would be allowed to replace it.
+        local_apps_dir = os.path.join(os.environ["HOME"], CUSTOM_APPS_DIR)
         backup_apps_dir = os.path.join(ctx.mckp.mackup_folder, CUSTOM_APPS_DIR)
-        if os.path.isdir(backup_apps_dir):
+        if not os.path.isdir(local_apps_dir) and os.path.isdir(backup_apps_dir):
             custom_apps_dir = backup_apps_dir
     ctx.app_db = ApplicationsDatabase(custom_apps_dir)
 

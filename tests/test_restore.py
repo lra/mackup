@@ -26,7 +26,7 @@ class TestRestoreCustomApps(unittest.TestCase):
 
         self.home = os.path.join(self.tmpdir, "home")
         storage = os.path.join(self.tmpdir, "storage")
-        mackup_folder = os.path.join(storage, "Mackup")
+        self.mackup_folder = mackup_folder = os.path.join(storage, "Mackup")
         os.makedirs(self.home)
         os.makedirs(os.path.join(mackup_folder, ".mackup"))
 
@@ -122,3 +122,27 @@ class TestRestoreCustomApps(unittest.TestCase):
         assert "Restoring .mycustomrc ..." in buffer.getvalue()
         assert not os.path.exists(os.path.join(self.home, ".mackup"))
         assert not os.path.exists(os.path.join(self.home, ".mycustomrc"))
+
+    def test_dry_run_restore_keeps_existing_custom_apps(self):
+        # On an existing machine, ~/.mackup holds a custom app the backup does
+        # not have yet. A dry run can't know if the real run would replace
+        # ~/.mackup, so it must keep reading the local custom apps
+        local_apps_dir = os.path.join(self.home, ".mackup")
+        shutil.copytree(os.path.join(self.mackup_folder, ".mackup"), local_apps_dir)
+        with open(os.path.join(local_apps_dir, "localapp.cfg"), "w") as f:
+            f.write("[application]\nname = LocalApp\n\n[configuration_files]\n")
+            f.write(".localapprc\n")
+        with open(os.path.join(self.home, ".mackup.cfg"), "a") as f:
+            f.write("localapp\n")
+        with open(os.path.join(self.mackup_folder, ".localapprc"), "w") as f:
+            f.write("local app config\n")
+
+        buffer = io.StringIO()
+        with (
+            patch.object(sys, "argv", ["mackup", "restore", "--dry-run"]),
+            contextlib.redirect_stdout(buffer),
+        ):
+            main.main()
+
+        assert "Recovering .localapprc ..." in buffer.getvalue()
+        assert not os.path.exists(os.path.join(self.home, ".localapprc"))

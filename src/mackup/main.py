@@ -45,6 +45,7 @@ See https://github.com/lra/mackup/tree/master/doc for more information.
 
 """
 
+import os
 import sys
 from dataclasses import dataclass
 from typing import Any
@@ -54,7 +55,7 @@ from docopt import docopt
 from . import utils
 from .application import ApplicationProfile
 from .appsdb import ApplicationsDatabase
-from .constants import MACKUP_APP_NAME, VERSION
+from .constants import CUSTOM_APPS_DIR, MACKUP_APP_NAME, VERSION
 from .mackup import Mackup
 
 
@@ -102,7 +103,7 @@ def _resolve_apps(app_name: str | None, ctx: _Context) -> set[str]:
         if app_name not in ctx.app_db.get_app_names():
             sys.exit(f"Unsupported application: {app_name}")
         return {app_name}
-    return ctx.mckp.get_apps_to_backup()
+    return ctx.mckp.get_apps_to_backup(ctx.app_db)
 
 
 def _run_action(ctx: _Context, app_names: set[str], action: str) -> None:
@@ -149,41 +150,57 @@ def _cmd_backup(args: dict[str, Any], ctx: _Context) -> None:
     _run_action(ctx, app_names, "copy_files_to_mackup_folder")
 
 
-def _cmd_restore(args: dict[str, Any], ctx: _Context) -> None:
+def _restore_or_link(args: dict[str, Any], ctx: _Context, action: str) -> None:
+    """Put the files from the Mackup folder in place, by copy or by link.
+
+    Shared by `restore` and `link`. If an application is named, act on that
+    app only. Otherwise act on the Mackup app first, as it holds the Mackup
+    config and the custom application definitions, then on every other
+    configured app.
+    """
+    # Validate any named application before the env check.
     named_apps = (
         _resolve_apps(args["<application>"], ctx) if args["<application>"] else None
     )
+
+    # Check the env where the command is being run
     ctx.mckp.check_for_usable_restore_env()
 
     if named_apps is not None:
-        # Restore only the named application. No need to restore the Mackup
+        # Act on the named application only. No need to restore the Mackup
         # config first, as the app set is fixed and config-independent here.
-        _run_action(ctx, named_apps, "copy_files_from_mackup_folder")
+        _run_action(ctx, named_apps, action)
         return
 
     # Restore the Mackup config before any other config, as we might
     # need it to know about custom apps
-    mackup_app = ApplicationProfile(
-        ctx.mckp,
-        ctx.app_db.get_files(MACKUP_APP_NAME),
-        ctx.dry_run,
-        ctx.verbose,
-    )
-    _print_app_header(MACKUP_APP_NAME, ctx.verbose)
-    mackup_app.copy_files_from_mackup_folder()
+    _run_action(ctx, {MACKUP_APP_NAME}, action)
 
     # Initialize again the apps db, as the restored Mackup config might
     # have added custom applications
     ctx.mckp = Mackup(ctx.config_file)
-    ctx.app_db = ApplicationsDatabase()
+    custom_apps_dir = None
+    if ctx.dry_run:
+        # A dry run restored nothing, so on a new machine the custom
+        # applications are still only in the Mackup folder: read them from
+        # there. An existing ~/.mackup/ is kept, as a dry run can't know if
+        # the real run would be allowed to replace it.
+        local_apps_dir = os.path.join(os.environ["HOME"], CUSTOM_APPS_DIR)
+        backup_apps_dir = os.path.join(ctx.mckp.mackup_folder, CUSTOM_APPS_DIR)
+        if not os.path.isdir(local_apps_dir) and os.path.isdir(backup_apps_dir):
+            custom_apps_dir = backup_apps_dir
+    ctx.app_db = ApplicationsDatabase(custom_apps_dir)
 
-    # Recover a backup of the files of each application, using the restored
-    # Mackup config
-    app_names = ctx.mckp.get_apps_to_backup()
+    # Restore the rest of the app configs, using the restored Mackup config
+    app_names = ctx.mckp.get_apps_to_backup(ctx.app_db)
     # Mackup has already been done
     app_names.discard(MACKUP_APP_NAME)
 
-    _run_action(ctx, app_names, "copy_files_from_mackup_folder")
+    _run_action(ctx, app_names, action)
+
+
+def _cmd_restore(args: dict[str, Any], ctx: _Context) -> None:
+    _restore_or_link(args, ctx, "copy_files_from_mackup_folder")
 
 
 def _cmd_link_install(args: dict[str, Any], ctx: _Context) -> None:
@@ -196,20 +213,19 @@ def _cmd_link_install(args: dict[str, Any], ctx: _Context) -> None:
 
 
 def _cmd_link_uninstall(args: dict[str, Any], ctx: _Context) -> None:
-    # Validate any named application before the env check, so an unknown
-    # name fails cleanly before any prompt or side effect.
-    named_apps = (
-        _resolve_apps(args["<application>"], ctx) if args["<application>"] else None
-    )
+    # Resolve and validate the target apps before the env check, so an
+    # unknown application name, given on the command line or listed in the
+    # config file, fails cleanly before any prompt or side effect.
+    app_names = _resolve_apps(args["<application>"], ctx)
 
     # Check the env where the command is being run
     ctx.mckp.check_for_usable_restore_env()
 
-    if named_apps is not None:
+    if args["<application>"]:
         # Unlink only the named application, leaving the rest of Mackup
         # (and the Mackup config itself) in place. No global confirmation
         # is needed since the user explicitly scoped the uninstall.
-        _run_action(ctx, named_apps, "link_uninstall")
+        _run_action(ctx, app_names, "link_uninstall")
 
     elif ctx.dry_run or (
         utils.confirm(
@@ -222,7 +238,6 @@ def _cmd_link_uninstall(args: dict[str, Any], ctx: _Context) -> None:
     ):
         # Uninstall the apps except Mackup, which we'll uninstall last, to
         # keep the settings as long as possible
-        app_names = ctx.mckp.get_apps_to_backup()
         app_names.discard(MACKUP_APP_NAME)
 
         _run_action(ctx, app_names, "link_uninstall")
@@ -249,39 +264,7 @@ def _cmd_link_uninstall(args: dict[str, Any], ctx: _Context) -> None:
 
 
 def _cmd_link(args: dict[str, Any], ctx: _Context) -> None:
-    # Validate any named application before the env check.
-    named_apps = (
-        _resolve_apps(args["<application>"], ctx) if args["<application>"] else None
-    )
-
-    # Check the env where the command is being run
-    ctx.mckp.check_for_usable_restore_env()
-
-    if named_apps is not None:
-        # Link only the named application. No need to restore the Mackup
-        # config first, as the app set is fixed and config-independent here.
-        _run_action(ctx, named_apps, "link")
-        return
-
-    # Restore the Mackup config before any other config, as we might
-    # need it to know about custom settings
-    mackup_app = ApplicationProfile(
-        ctx.mckp, ctx.app_db.get_files(MACKUP_APP_NAME), ctx.dry_run, ctx.verbose,
-    )
-    _print_app_header(MACKUP_APP_NAME, ctx.verbose)
-    mackup_app.link()
-
-    # Initialize again the apps db, as the Mackup config might have
-    # changed it
-    ctx.mckp = Mackup(ctx.config_file)
-    ctx.app_db = ApplicationsDatabase()
-
-    # Restore the rest of the app configs, using the restored Mackup config
-    app_names = ctx.mckp.get_apps_to_backup()
-    # Mackup has already been done
-    app_names.discard(MACKUP_APP_NAME)
-
-    _run_action(ctx, app_names, "link")
+    _restore_or_link(args, ctx, "link")
 
 
 def main() -> None:

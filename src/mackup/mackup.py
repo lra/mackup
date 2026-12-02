@@ -73,21 +73,25 @@ class Mackup:
             else:
                 utils.error("Mackup can't do anything without a home =(")
 
-    def get_apps_to_backup(self) -> set[str]:
+    def get_apps_to_backup(self, app_db: appsdb.ApplicationsDatabase) -> set[str]:
         """
         Get the list of applications that should be backed up by Mackup.
 
         It's the list of allowed apps minus the list of ignored apps.
 
+        Args:
+            app_db (ApplicationsDatabase): The supported applications
+
         Returns:
             (set) List of application names to back up
         """
-        # Instantiate the app db
-        app_db: appsdb.ApplicationsDatabase = appsdb.ApplicationsDatabase()
+        # The config file lowercases the app names: match them to the
+        # supported apps ignoring case, for custom apps with capitals
+        apps_to_sync = {app_db.match_app_name(n) for n in self._config.apps_to_sync}
 
         # If a list of apps to sync is specify, we only allow those
         # Or we allow every supported app by default
-        apps_to_backup: set[str] = self._config.apps_to_sync or app_db.get_app_names()
+        apps_to_backup: set[str] = apps_to_sync or app_db.get_app_names()
 
         # An app name listed in the config file that Mackup does not support
         # is most likely a typo. Stop here with a clear error instead of
@@ -102,6 +106,6 @@ class Mackup:
 
         # Remove the specified apps to ignore
         for app_name in self._config.apps_to_ignore:
-            apps_to_backup.discard(app_name)
+            apps_to_backup.discard(app_db.match_app_name(app_name))
 
         return apps_to_backup

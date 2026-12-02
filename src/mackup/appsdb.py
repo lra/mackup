@@ -14,12 +14,18 @@ from .constants import APPS_DIR, CUSTOM_APPS_DIR, CUSTOM_APPS_DIR_XDG
 class ApplicationsDatabase:
     """Database containing all the configured applications."""
 
-    def __init__(self) -> None:
-        """Create a ApplicationsDatabase instance."""
+    def __init__(self, custom_apps_dir: str | None = None) -> None:
+        """
+        Create a ApplicationsDatabase instance.
+
+        Args:
+            custom_apps_dir (str or None): Folder to read the custom
+                applications from, in place of the legacy ~/.mackup/ folder.
+        """
         # Build the dict that will contain the properties of each application
         self.apps: dict[str, dict[str, str | set[str]]] = {}
 
-        for config_file in ApplicationsDatabase.get_config_files():
+        for config_file in ApplicationsDatabase.get_config_files(custom_apps_dir):
             config: configparser.ConfigParser = configparser.ConfigParser(
                 allow_no_value=True,
             )
@@ -71,7 +77,7 @@ class ApplicationsDatabase:
                         config_files.add(xdg_path)
 
     @staticmethod
-    def get_config_files() -> set[str]:
+    def get_config_files(custom_apps_dir: str | None = None) -> set[str]:
         """
         Return the application configuration files.
 
@@ -83,6 +89,10 @@ class ApplicationsDatabase:
         having a priority over stock config. Legacy custom apps directory
         (~/.mackup/) takes priority over XDG location.
 
+        Args:
+            custom_apps_dir (str or None): Folder to read the custom
+                applications from, in place of the legacy ~/.mackup/ folder.
+
         Returns:
             set of strings.
         """
@@ -92,7 +102,9 @@ class ApplicationsDatabase:
         )
 
         # Legacy custom apps directory: ~/.mackup/
-        legacy_custom_apps_dir: str = os.path.join(os.environ["HOME"], CUSTOM_APPS_DIR)
+        legacy_custom_apps_dir: str = custom_apps_dir or os.path.join(
+            os.environ["HOME"], CUSTOM_APPS_DIR,
+        )
 
         # XDG custom apps directory: $XDG_CONFIG_HOME/mackup/applications/
         xdg_config_home: str = os.environ.get(
@@ -173,6 +185,30 @@ class ApplicationsDatabase:
             app_names.add(name)
 
         return app_names
+
+    def match_app_name(self, name: str) -> str:
+        """
+        Return the application name that matches name, ignoring case if needed.
+
+        The config file parser lowercases the application names, so a custom
+        application with capitals in its name (e.g. MyApp.cfg) only matches
+        when ignoring case. An exact match wins. A name matching no app, or
+        several apps, is returned as is.
+
+        Args:
+            name (str)
+
+        Returns:
+            str
+        """
+        if name in self.apps:
+            return name
+
+        matches: list[str] = [app for app in self.apps if app.lower() == name.lower()]
+        if len(matches) == 1:
+            return matches[0]
+
+        return name
 
     def get_pretty_app_names(self) -> set[str]:
         """

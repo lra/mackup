@@ -389,6 +389,22 @@ class TestCLI(unittest.TestCase):
         assert os.path.exists(self.test_file_path)
         assert not os.path.islink(self.test_file_path)
 
+    def test_link_uninstall_unknown_app_in_config_fails_before_prompt(self):
+        """An unknown app in the config stops link uninstall before it asks."""
+        with open(self.config_path, "a") as f:
+            f.write("typo-app\n")
+        os.makedirs(self.mackup_folder)
+
+        with (
+            patch("sys.argv", ["mackup", "link", "uninstall"]),
+            patch("mackup.utils.confirm") as confirm,
+            pytest.raises(SystemExit) as context,
+        ):
+            main()
+
+        assert "typo-app" in str(context.value)
+        confirm.assert_not_called()
+
     def test_restore_single_named_app(self):
         """mackup restore <app> restores that application's files."""
         # Back up first, then remove the home file.

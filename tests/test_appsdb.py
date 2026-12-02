@@ -1,5 +1,6 @@
 import os
 import unittest
+from unittest.mock import patch
 
 from mackup.appsdb import ApplicationsDatabase
 
@@ -7,7 +8,9 @@ from mackup.appsdb import ApplicationsDatabase
 class TestMatchAppName(unittest.TestCase):
     def setUp(self):
         realpath = os.path.dirname(os.path.realpath(__file__))
-        os.environ["HOME"] = os.path.join(realpath, "fixtures")
+        patcher = patch.dict(os.environ, {"HOME": os.path.join(realpath, "fixtures")})
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
         # these may be set on some user's systems
         os.environ.pop("XDG_CONFIG_HOME", None)

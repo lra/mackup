@@ -89,6 +89,17 @@ class Mackup:
         # Or we allow every supported app by default
         apps_to_backup: set[str] = self._config.apps_to_sync or app_db.get_app_names()
 
+        # An app name listed in the config file that Mackup does not support
+        # is most likely a typo. Stop here with a clear error instead of
+        # crashing later with a raw KeyError when the app is looked up.
+        unknown_apps = sorted(apps_to_backup - app_db.get_app_names())
+        if unknown_apps:
+            plural = "s" if len(unknown_apps) > 1 else ""
+            utils.error(
+                f"Unsupported application{plural} in your configuration file: "
+                f"{', '.join(unknown_apps)}",
+            )
+
         # Remove the specified apps to ignore
         for app_name in self._config.apps_to_ignore:
             apps_to_backup.discard(app_name)

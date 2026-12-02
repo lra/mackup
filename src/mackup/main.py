@@ -149,41 +149,47 @@ def _cmd_backup(args: dict[str, Any], ctx: _Context) -> None:
     _run_action(ctx, app_names, "copy_files_to_mackup_folder")
 
 
-def _cmd_restore(args: dict[str, Any], ctx: _Context) -> None:
+def _restore_or_link(args: dict[str, Any], ctx: _Context, action: str) -> None:
+    """Put the files from the Mackup folder in place, by copy or by link.
+
+    Shared by `restore` and `link`. If an application is named, act on that
+    app only. Otherwise act on the Mackup app first, as it holds the Mackup
+    config and the custom application definitions, then on every other
+    configured app.
+    """
+    # Validate any named application before the env check.
     named_apps = (
         _resolve_apps(args["<application>"], ctx) if args["<application>"] else None
     )
+
+    # Check the env where the command is being run
     ctx.mckp.check_for_usable_restore_env()
 
     if named_apps is not None:
-        # Restore only the named application. No need to restore the Mackup
+        # Act on the named application only. No need to restore the Mackup
         # config first, as the app set is fixed and config-independent here.
-        _run_action(ctx, named_apps, "copy_files_from_mackup_folder")
+        _run_action(ctx, named_apps, action)
         return
 
     # Restore the Mackup config before any other config, as we might
     # need it to know about custom apps
-    mackup_app = ApplicationProfile(
-        ctx.mckp,
-        ctx.app_db.get_files(MACKUP_APP_NAME),
-        ctx.dry_run,
-        ctx.verbose,
-    )
-    _print_app_header(MACKUP_APP_NAME, ctx.verbose)
-    mackup_app.copy_files_from_mackup_folder()
+    _run_action(ctx, {MACKUP_APP_NAME}, action)
 
     # Initialize again the apps db, as the restored Mackup config might
     # have added custom applications
     ctx.mckp = Mackup(ctx.config_file)
     ctx.app_db = ApplicationsDatabase()
 
-    # Recover a backup of the files of each application, using the restored
-    # Mackup config
+    # Restore the rest of the app configs, using the restored Mackup config
     app_names = ctx.mckp.get_apps_to_backup()
     # Mackup has already been done
     app_names.discard(MACKUP_APP_NAME)
 
-    _run_action(ctx, app_names, "copy_files_from_mackup_folder")
+    _run_action(ctx, app_names, action)
+
+
+def _cmd_restore(args: dict[str, Any], ctx: _Context) -> None:
+    _restore_or_link(args, ctx, "copy_files_from_mackup_folder")
 
 
 def _cmd_link_install(args: dict[str, Any], ctx: _Context) -> None:
@@ -249,39 +255,7 @@ def _cmd_link_uninstall(args: dict[str, Any], ctx: _Context) -> None:
 
 
 def _cmd_link(args: dict[str, Any], ctx: _Context) -> None:
-    # Validate any named application before the env check.
-    named_apps = (
-        _resolve_apps(args["<application>"], ctx) if args["<application>"] else None
-    )
-
-    # Check the env where the command is being run
-    ctx.mckp.check_for_usable_restore_env()
-
-    if named_apps is not None:
-        # Link only the named application. No need to restore the Mackup
-        # config first, as the app set is fixed and config-independent here.
-        _run_action(ctx, named_apps, "link")
-        return
-
-    # Restore the Mackup config before any other config, as we might
-    # need it to know about custom settings
-    mackup_app = ApplicationProfile(
-        ctx.mckp, ctx.app_db.get_files(MACKUP_APP_NAME), ctx.dry_run, ctx.verbose,
-    )
-    _print_app_header(MACKUP_APP_NAME, ctx.verbose)
-    mackup_app.link()
-
-    # Initialize again the apps db, as the Mackup config might have
-    # changed it
-    ctx.mckp = Mackup(ctx.config_file)
-    ctx.app_db = ApplicationsDatabase()
-
-    # Restore the rest of the app configs, using the restored Mackup config
-    app_names = ctx.mckp.get_apps_to_backup()
-    # Mackup has already been done
-    app_names.discard(MACKUP_APP_NAME)
-
-    _run_action(ctx, app_names, "link")
+    _restore_or_link(args, ctx, "link")
 
 
 def main() -> None:

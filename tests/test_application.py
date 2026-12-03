@@ -659,7 +659,7 @@ class TestApplicationProfile(unittest.TestCase):
         with open(mackup_filepath, "w") as f:
             f.write("mackup content")
         os.symlink(os.path.join(self.temp_home, ".missing"), home_filepath)
-        self.app_profile.files = {test_file}
+        self.app_profile.files = [test_file]
         return mackup_filepath, home_filepath
 
     def test_link_dry_run_with_broken_home_symlink(self):

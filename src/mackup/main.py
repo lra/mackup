@@ -144,7 +144,7 @@ def _cmd_backup(args: dict[str, Any], ctx: _Context) -> None:
     # unknown application name fails cleanly without creating the Mackup
     # folder or prompting first.
     app_names = _resolve_apps(args["<application>"], ctx)
-    ctx.mckp.check_for_usable_backup_env()
+    ctx.mckp.check_for_usable_backup_env(dry_run=ctx.dry_run)
 
     # Create a backup of the files of each application
     _run_action(ctx, app_names, "copy_files_to_mackup_folder")
@@ -206,7 +206,7 @@ def _cmd_restore(args: dict[str, Any], ctx: _Context) -> None:
 def _cmd_link_install(args: dict[str, Any], ctx: _Context) -> None:
     app_names = _resolve_apps(args["<application>"], ctx)
     # Check the env where the command is being run
-    ctx.mckp.check_for_usable_backup_env()
+    ctx.mckp.check_for_usable_backup_env(dry_run=ctx.dry_run)
 
     # Create a link for each application
     _run_action(ctx, app_names, "link_install")

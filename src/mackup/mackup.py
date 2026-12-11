@@ -45,10 +45,11 @@ class Mackup:
         #          " its configuration files. Please close Sublime Text and"
         #          " run me again.")
 
-    def check_for_usable_backup_env(self) -> None:
+    def check_for_usable_backup_env(self, *, dry_run: bool = False) -> None:
         """Check if the current env can be used to back up files."""
         self.check_for_usable_environment()
-        self.create_mackup_home()
+        if not dry_run:
+            self.create_mackup_home()
 
     def check_for_usable_restore_env(self) -> None:
         """Check if the current env can be used to restore files."""

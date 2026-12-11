@@ -180,7 +180,7 @@ class Config:
                 Path(os.environ.get("MACKUP_CONFIG", "")).expanduser(),
                 # 3. check for a config file in the XDG_CONFIG_HOME directory
                 (
-                    Path(os.environ.get("XDG_CONFIG_HOME", "~/.config")).expanduser()
+                    Path(os.environ.get("XDG_CONFIG_HOME") or "~/.config").expanduser()
                     / "mackup"
                     / MACKUP_CONFIG_FILE.lstrip(".")
                 ),

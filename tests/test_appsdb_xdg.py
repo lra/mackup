@@ -3,6 +3,8 @@
 import os
 import unittest
 
+import pytest
+
 from mackup.appsdb import ApplicationsDatabase
 
 
@@ -111,6 +113,50 @@ class TestApplicationsDatabaseXDG(unittest.TestCase):
         # Priority app should load the legacy version
         assert "priority-test-app" in db.get_app_names()
         assert db.get_name("priority-test-app") == "Priority Test App Legacy"
+
+
+@pytest.mark.parametrize("xdg_config_home", [None, ""], ids=["unset", "empty"])
+def test_custom_app_discovery_uses_default_xdg_home(
+    tmp_path, monkeypatch, xdg_config_home,
+):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    if xdg_config_home is None:
+        monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    else:
+        monkeypatch.setenv("XDG_CONFIG_HOME", xdg_config_home)
+
+    app_config = tmp_path / ".config/mackup/applications/example.cfg"
+    app_config.parent.mkdir(parents=True)
+    app_config.write_text("[application]\nname = Example\n")
+
+    assert str(app_config) in ApplicationsDatabase.get_config_files()
+
+
+@pytest.mark.parametrize("xdg_config_home", ["", "custom-config"])
+def test_xdg_application_paths_use_config_home(tmp_path, monkeypatch, xdg_config_home):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv(
+        "XDG_CONFIG_HOME", str(tmp_path / xdg_config_home) if xdg_config_home else "",
+    )
+    app_config = tmp_path / ".mackup/example.cfg"
+    app_config.parent.mkdir()
+    app_config.write_text(
+        "[application]\nname = Example\n[xdg_configuration_files]\nexample/settings\n",
+    )
+
+    assert ApplicationsDatabase().get_files("example") == {
+        f"{xdg_config_home or '.config'}/example/settings",
+    }
+
+
+def test_relative_xdg_config_home_is_rejected(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("XDG_CONFIG_HOME", "relative-config")
+
+    with pytest.raises(
+        ValueError, match="must be somewhere within your home directory",
+    ):
+        ApplicationsDatabase()
 
 
 if __name__ == "__main__":

@@ -59,8 +59,9 @@ class ApplicationsDatabase:
 
                 # Add the XDG configuration files to sync
                 home: str = os.path.expanduser("~/")
-                failobj: str = f"{home}.config"
-                xdg_config_home: str = os.environ.get("XDG_CONFIG_HOME", failobj)
+                xdg_config_home: str = (
+                    os.environ.get("XDG_CONFIG_HOME") or f"{home}.config"
+                )
                 if not xdg_config_home.startswith(home):
                     raise ValueError(
                         f"$XDG_CONFIG_HOME: {xdg_config_home} must be somewhere "
@@ -107,8 +108,8 @@ class ApplicationsDatabase:
         )
 
         # XDG custom apps directory: $XDG_CONFIG_HOME/mackup/applications/
-        xdg_config_home: str = os.environ.get(
-            "XDG_CONFIG_HOME", os.path.join(os.environ["HOME"], ".config"),
+        xdg_config_home: str = os.environ.get("XDG_CONFIG_HOME") or os.path.join(
+            os.environ["HOME"], ".config",
         )
         xdg_custom_apps_dir: str = os.path.join(xdg_config_home, CUSTOM_APPS_DIR_XDG)
 

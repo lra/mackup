@@ -336,7 +336,11 @@ def remove_acl(path: str) -> None:
     """
     # Some files have ACLs, let's remove them recursively
     if platform.system() == constants.PLATFORM_DARWIN and os.path.isfile("/bin/chmod"):
-        subprocess.call(["/bin/chmod", "-R", "-N", path])
+        # Don't use chmod -R: it opens every file, so it waits forever on a named
+        # pipe and fails on a socket. Skip those, and don't follow the links (-h).
+        not_special = ["!", "-type", "p", "!", "-type", "s"]
+        remove_acls = ["-exec", "/bin/chmod", "-h", "-N", "{}", "+"]
+        subprocess.call(["/usr/bin/find", path, *not_special, *remove_acls])
     elif (platform.system() == constants.PLATFORM_LINUX) and os.path.isfile(
         "/bin/setfacl",
     ):

@@ -1,6 +1,9 @@
+import functools
 import os
+import platform
 import sqlite3
 import stat
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -72,6 +75,40 @@ class TestMackup(unittest.TestCase):
         assert not os.path.exists(filepath)
         assert not os.path.exists(subfolder_path)
         assert not os.path.exists(subfilepath)
+
+    def test_delete_folder_with_named_pipe(self):
+        tfpath = tempfile.mkdtemp()
+        os.mkfifo(os.path.join(tfpath, "pipe"))
+
+        # Opening a named pipe waits forever: fail instead of hanging
+        call = functools.partial(subprocess.call, timeout=10)
+        with patch.object(utils.subprocess, "call", call):
+            utils.delete(tfpath)
+        assert not os.path.exists(tfpath)
+
+    @unittest.skipUnless(platform.system() == "Darwin", "macOS ACLs")
+    def test_delete_folder_with_acls(self):
+        tmpdir = tempfile.TemporaryDirectory()
+        self.addCleanup(tmpdir.cleanup)
+        outside = os.path.join(tmpdir.name, "outside")
+        folder = os.path.join(tmpdir.name, "folder")
+        subfolder = os.path.join(folder, "subfolder")
+        subfile = os.path.join(subfolder, "file")
+        os.makedirs(subfolder)
+        for path in (outside, subfile):
+            with open(path, "w"):
+                pass
+        os.symlink(outside, os.path.join(folder, "link"))
+        acl = "everyone deny delete"
+        for path in (folder, subfolder, subfile, outside):
+            subprocess.check_call(["/bin/chmod", "+a", acl, path])
+
+        utils.delete(folder)
+        assert not os.path.exists(folder)
+
+        # The file the link points to must be left alone
+        assert acl in subprocess.check_output(["/bin/ls", "-le", outside], text=True)
+        utils.remove_acl(outside)
 
     def test_copy_file(self):
         # Create a tmp file

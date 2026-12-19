@@ -113,6 +113,8 @@ these guidelines:
 - Keep one application supported per PR
 - Add the application to the list of supported applications in
   [README.md][README.md]
+- Only use lowercase letters (`a-z`), digits and dashes in the name of the
+  application's `.cfg` file, e.g. `my-app.cfg`
 - Sync configurations should follow the following principles:
   - Syncing should not break the application, and PRs should be tested
   - Syncing should not break any syncing functionality internal to the

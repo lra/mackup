@@ -9,6 +9,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+import pytest
+
 from mackup import main, utils
 
 
@@ -146,3 +148,27 @@ class TestRestoreCustomApps(unittest.TestCase):
 
         assert "Recovering .localapprc ..." in buffer.getvalue()
         assert not os.path.exists(os.path.join(self.home, ".localapprc"))
+
+    def test_misnamed_custom_app_in_backup_stops_before_any_change(self):
+        # ~/.mackup is restored first: a file name that isn't supported in its
+        # backup must be reported before ~/.mackup is replaced
+        misnamed = os.path.join(self.mackup_folder, ".mackup", "MyApp.cfg")
+        with open(misnamed, "w") as f:
+            f.write("[application]\nname = MyApp\n")
+        local_apps_dir = os.path.join(self.home, ".mackup")
+        os.makedirs(local_apps_dir)
+        with open(os.path.join(local_apps_dir, "localapp.cfg"), "w") as f:
+            f.write("[application]\nname = LocalApp\n")
+
+        for command in ("restore", "link"):
+            with (
+                self.subTest(command=command),
+                patch.object(sys, "argv", ["mackup", command, "--force"]),
+                pytest.raises(SystemExit) as excinfo,
+            ):
+                main.main()
+
+            assert misnamed in str(excinfo.value)
+            assert os.listdir(local_apps_dir) == ["localapp.cfg"]
+            assert not os.path.islink(local_apps_dir)
+            assert not os.path.exists(os.path.join(self.home, ".mycustomrc"))

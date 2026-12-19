@@ -7,8 +7,16 @@ data from the Mackup Database (files).
 
 import configparser
 import os
+import re
 
 from .constants import APPS_DIR, CUSTOM_APPS_DIR, CUSTOM_APPS_DIR_XDG
+from .utils import error
+
+# An application has 2 names:
+# - the name of its .cfg file, used in the command line and in .mackup.cfg, which
+#   must match this pattern
+# - the name property in its .cfg file, only displayed, which can be any text
+APP_NAME_PATTERN: str = r"[a-z0-9][a-z0-9-]*"
 
 
 class ApplicationsDatabase:
@@ -24,10 +32,12 @@ class ApplicationsDatabase:
         """
         # Build the dict that will contain the properties of each application
         self.apps: dict[str, dict[str, str | set[str]]] = {}
+        misnamed_files: list[str] = []
 
         for config_file in ApplicationsDatabase.get_config_files(custom_apps_dir):
+            # Display names are plain text: a "%" has no special meaning in them
             config: configparser.ConfigParser = configparser.ConfigParser(
-                allow_no_value=True,
+                allow_no_value=True, interpolation=None,
             )
 
             # Needed to not lowercase the configuration_files in the ini files
@@ -38,6 +48,9 @@ class ApplicationsDatabase:
                 filename: str = os.path.basename(config_file)
                 # The app name is the cfg filename with the extension
                 app_name: str = filename[: -len(".cfg")]
+                if not re.fullmatch(APP_NAME_PATTERN, app_name):
+                    misnamed_files.append(config_file)
+                    continue
 
                 # Start building a dict for this app
                 self.apps[app_name] = {}
@@ -75,6 +88,17 @@ class ApplicationsDatabase:
                         xdg_path = os.path.join(xdg_config_home, path)
                         xdg_path = xdg_path.replace(home, "")
                         config_files.add(xdg_path)
+
+        if misnamed_files:
+            error(
+                "Unsupported application file name, please rename:\n"
+                + "".join(f"  {path}\n" for path in sorted(misnamed_files))
+                + "Only use lowercase letters (a-z), digits and dashes before"
+                " .cfg, and start with a letter or a digit, e.g. my-app.cfg\n"
+                "If the file is both in your home folder and in your Mackup"
+                " folder, rename both. If the old name is listed in your"
+                " .mackup.cfg, update it there too.",
+            )
 
     @staticmethod
     def get_config_files(custom_apps_dir: str | None = None) -> set[str]:
@@ -185,30 +209,6 @@ class ApplicationsDatabase:
             app_names.add(name)
 
         return app_names
-
-    def match_app_name(self, name: str) -> str:
-        """
-        Return the application name that matches name, ignoring case if needed.
-
-        The config file parser lowercases the application names, so a custom
-        application with capitals in its name (e.g. MyApp.cfg) only matches
-        when ignoring case. An exact match wins. A name matching no app, or
-        several apps, is returned as is.
-
-        Args:
-            name (str)
-
-        Returns:
-            str
-        """
-        if name in self.apps:
-            return name
-
-        matches: list[str] = [app for app in self.apps if app.lower() == name.lower()]
-        if len(matches) == 1:
-            return matches[0]
-
-        return name
 
     def get_pretty_app_names(self) -> set[str]:
         """

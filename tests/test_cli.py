@@ -92,6 +92,24 @@ class TestCLI(unittest.TestCase):
         utils.FORCE_NO = False
         utils.CAN_RUN_AS_ROOT = False
 
+    def test_show_app_with_percent_in_name(self):
+        """Display both literal and escaped percent signs in custom app names."""
+        for name in ("100% Local", "100%% Local"):
+            with self.subTest(name=name):
+                with open(self.custom_app_config, "w") as f:
+                    f.write(f"[application]\nname = {name}\n")
+                    f.write(f"[configuration_files]\n{self.test_file_name}\n")
+
+                output = io.StringIO()
+                with (
+                    patch("sys.argv", ["mackup", "show", self.test_app_name]),
+                    contextlib.redirect_stdout(output),
+                ):
+                    main()
+
+                assert "Name: 100% Local\n" in output.getvalue()
+                assert self.test_file_name in output.getvalue()
+
     def test_backup_creates_mackup_folder(self):
         """Test that mackup backup creates the Mackup folder if it doesn't exist."""
         # Ensure Mackup folder doesn't exist

@@ -43,7 +43,11 @@ class ApplicationsDatabase:
                 self.apps[app_name] = {}
 
                 # Add the fancy name for the app, for display purpose
-                app_pretty_name: str = config.get("application", "name")
+                try:
+                    app_pretty_name: str = config.get("application", "name")
+                except configparser.InterpolationSyntaxError:
+                    # A display name can contain a literal percent sign.
+                    app_pretty_name = config.get("application", "name", raw=True)
                 self.apps[app_name]["name"] = app_pretty_name
 
                 # Add the configuration files to sync

@@ -60,6 +60,10 @@ def delete(filepath: str) -> None:
     Args:
         filepath (str): Absolute full path to a file. e.g. /path/to/file
     """
+    # On macOS, removing the ACLs waits forever on a named pipe. Everything here is
+    # about to be deleted, so delete the named pipes first
+    delete_named_pipes(filepath)
+
     # Some files have ACLs, let's remove them recursively
     remove_acl(filepath)
 
@@ -321,6 +325,25 @@ def is_process_running(process_name: str) -> bool:
             is_running = bool(returncode == 0)
 
     return is_running
+
+
+def delete_named_pipes(path: str) -> None:
+    """
+    Delete the named pipes located on the given path, recursively, on macOS.
+
+    Links are not followed.
+
+    Args:
+        path (str): Path to the file or folder to delete the named pipes from.
+    """
+    if platform.system() == constants.PLATFORM_DARWIN:
+        # An ACL on a named pipe can prevent its deletion. Without -R, chmod
+        # doesn't open the named pipe, so it doesn't wait
+        remove_acls = ["-exec", "/bin/chmod", "-N", "{}", ";"]
+        if os.path.isdir(path):
+            # An ACL on the folder of the named pipe (.) can prevent it too
+            remove_acls = ["-execdir", "/bin/chmod", "-N", ".", "{}", ";"]
+        subprocess.call(["/usr/bin/find", path, "-type", "p", *remove_acls, "-delete"])
 
 
 def remove_acl(path: str) -> None:

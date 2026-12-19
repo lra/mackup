@@ -20,6 +20,15 @@ def convert_to_octal(file_name):
     return oct(os.stat(file_name)[stat.ST_MODE])[-3:]
 
 
+def delete_or_time_out(path):
+    """
+    Delete path, but fail instead of hanging if a command waits on a named pipe.
+    """
+    call = functools.partial(subprocess.call, timeout=10)
+    with patch.object(utils.subprocess, "call", call):
+        utils.delete(path)
+
+
 class TestMackup(unittest.TestCase):
     def test_confirm_yes(self):
         # Override the input used in utils
@@ -80,35 +89,8 @@ class TestMackup(unittest.TestCase):
         tfpath = tempfile.mkdtemp()
         os.mkfifo(os.path.join(tfpath, "pipe"))
 
-        # Opening a named pipe waits forever: fail instead of hanging
-        call = functools.partial(subprocess.call, timeout=10)
-        with patch.object(utils.subprocess, "call", call):
-            utils.delete(tfpath)
+        delete_or_time_out(tfpath)
         assert not os.path.exists(tfpath)
-
-    @unittest.skipUnless(platform.system() == "Darwin", "macOS ACLs")
-    def test_delete_folder_with_acls(self):
-        tmpdir = tempfile.TemporaryDirectory()
-        self.addCleanup(tmpdir.cleanup)
-        outside = os.path.join(tmpdir.name, "outside")
-        folder = os.path.join(tmpdir.name, "folder")
-        subfolder = os.path.join(folder, "subfolder")
-        subfile = os.path.join(subfolder, "file")
-        os.makedirs(subfolder)
-        for path in (outside, subfile):
-            with open(path, "w"):
-                pass
-        os.symlink(outside, os.path.join(folder, "link"))
-        acl = "everyone deny delete"
-        for path in (folder, subfolder, subfile, outside):
-            subprocess.check_call(["/bin/chmod", "+a", acl, path])
-
-        utils.delete(folder)
-        assert not os.path.exists(folder)
-
-        # The file the link points to must be left alone
-        assert acl in subprocess.check_output(["/bin/ls", "-le", outside], text=True)
-        utils.remove_acl(outside)
 
     def test_copy_file(self):
         # Create a tmp file
@@ -163,7 +145,7 @@ class TestMackup(unittest.TestCase):
         assert not os.path.exists(dstfile)
 
         # Let's clean up
-        utils.delete(srcfile)
+        delete_or_time_out(srcfile)
         utils.delete(dstpath)
 
     def test_copy_file_to_dir(self):
@@ -484,3 +466,72 @@ class TestMackup(unittest.TestCase):
             # Try to use the library path on Linux, which shouldn't work
             path = os.path.join(os.environ["HOME"], "Library/")
             assert not utils.can_file_be_synced_on_current_platform(path)
+
+
+@unittest.skipUnless(platform.system() == "Darwin", "ACLs are tested on macOS only")
+class TestDeleteWithACLs(unittest.TestCase):
+    def setUp(self):
+        tmpdir = tempfile.TemporaryDirectory()
+        self.addCleanup(tmpdir.cleanup)
+        self.tmpdir = tmpdir.name
+        self.folder = os.path.join(self.tmpdir, "folder")
+        os.mkdir(self.folder)
+
+    def add_acl(self, acl, path):
+        subprocess.check_call(["/bin/chmod", "+a", f"everyone deny {acl}", path])
+
+    def add_file(self, *names):
+        path = os.path.join(self.folder, *names)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w"):
+            pass
+        self.add_acl("delete", path)
+
+    def check_folder_is_deleted(self):
+        delete_or_time_out(self.folder)
+        assert not os.path.lexists(self.folder)
+
+    def test_files_and_folders(self):
+        self.add_file("subfolder", "file")
+        self.add_acl("delete,delete_child", os.path.join(self.folder, "subfolder"))
+        self.add_acl("delete", self.folder)
+        self.check_folder_is_deleted()
+
+    def test_named_pipe_with_inherited_acl(self):
+        self.add_acl("delete,delete_child,file_inherit", self.folder)
+        os.mkfifo(os.path.join(self.folder, "pipe"))
+        self.check_folder_is_deleted()
+
+    def test_folder_that_denies_search(self):
+        self.add_file("subfolder", "file")
+        self.add_file("subfolder", "deep", "file")
+        self.add_acl("search", os.path.join(self.folder, "subfolder"))
+        self.check_folder_is_deleted()
+
+    def test_path_longer_than_the_system_limit(self):
+        # Wrap the folder in other ones, as a path that long can't be opened
+        self.add_file("file")
+        wrapper = os.path.join(self.tmpdir, "wrapper")
+        for _ in range(8):
+            os.mkdir(wrapper)
+            os.rename(self.folder, os.path.join(wrapper, "x" * 200))
+            os.rename(wrapper, self.folder)
+        self.check_folder_is_deleted()
+
+    def test_link_target_is_left_alone(self):
+        target = os.path.join(self.tmpdir, "target")
+        pipe = os.path.join(target, "pipe")
+        os.mkdir(target)
+        os.mkfifo(pipe)
+        self.add_acl("delete", target)
+
+        # Delete a folder with a link in it, then a link itself
+        os.symlink(target, os.path.join(self.folder, "link"))
+        self.check_folder_is_deleted()
+        os.symlink(target, self.folder)
+        self.check_folder_is_deleted()
+
+        assert os.path.exists(pipe)
+        acls = subprocess.check_output(["/bin/ls", "-lde", target], text=True)
+        assert "everyone deny delete" in acls
+        subprocess.check_call(["/bin/chmod", "-N", target])

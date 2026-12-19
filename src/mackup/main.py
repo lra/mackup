@@ -172,6 +172,12 @@ def _restore_or_link(args: dict[str, Any], ctx: _Context, action: str) -> None:
         _run_action(ctx, named_apps, action)
         return
 
+    # Read the custom applications of the Mackup folder before changing
+    # anything, so a misnamed file there stops us now instead of halfway
+    backup_apps_dir = os.path.join(ctx.mckp.mackup_folder, CUSTOM_APPS_DIR)
+    if os.path.isdir(backup_apps_dir):
+        ApplicationsDatabase(backup_apps_dir)
+
     # Restore the Mackup config before any other config, as we might
     # need it to know about custom apps
     _run_action(ctx, {MACKUP_APP_NAME}, action)
@@ -186,7 +192,6 @@ def _restore_or_link(args: dict[str, Any], ctx: _Context, action: str) -> None:
         # there. An existing ~/.mackup/ is kept, as a dry run can't know if
         # the real run would be allowed to replace it.
         local_apps_dir = os.path.join(os.environ["HOME"], CUSTOM_APPS_DIR)
-        backup_apps_dir = os.path.join(ctx.mckp.mackup_folder, CUSTOM_APPS_DIR)
         if not os.path.isdir(local_apps_dir) and os.path.isdir(backup_apps_dir):
             custom_apps_dir = backup_apps_dir
     ctx.app_db = ApplicationsDatabase(custom_apps_dir)

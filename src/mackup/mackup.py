@@ -85,25 +85,25 @@ class Mackup:
         Returns:
             (set) List of application names to back up
         """
-        # If a list of apps to sync is specify, we only allow those
-        # Or we allow every supported app by default
-        apps_to_backup: set[str] = (
-            self._config.apps_to_sync or app_db.get_app_names()
-        )
+        supported_apps: set[str] = app_db.get_app_names()
+        apps_to_sync: set[str] = self._config.apps_to_sync
+        apps_to_ignore: set[str] = self._config.apps_to_ignore
 
         # An app name listed in the config file that Mackup does not support
-        # is most likely a typo. Stop here with a clear error instead of
-        # crashing later with a raw KeyError when the app is looked up.
-        unknown_apps = sorted(apps_to_backup - app_db.get_app_names())
+        # is most likely a typo or an old name. Stop here with a clear error
+        # instead of crashing later with a raw KeyError when the app is looked
+        # up, or syncing an app the user wanted to ignore.
+        unknown_apps = sorted((apps_to_sync | apps_to_ignore) - supported_apps)
         if unknown_apps:
             plural = "s" if len(unknown_apps) > 1 else ""
             utils.error(
                 f"Unsupported application{plural} in your configuration file: "
-                f"{', '.join(unknown_apps)}",
+                f"{', '.join(unknown_apps)}\n"
+                "Run `mackup list` to see the supported names. If your Mackup"
+                " folder has a copy of your configuration file, fix it there"
+                " too, or the next restore will bring the old one back.",
             )
 
-        # Remove the specified apps to ignore
-        for app_name in self._config.apps_to_ignore:
-            apps_to_backup.discard(app_name)
-
-        return apps_to_backup
+        # If a list of apps to sync is specified, we only allow those
+        # Or we allow every supported app by default
+        return (apps_to_sync or supported_apps) - apps_to_ignore

@@ -69,3 +69,23 @@ class TestMackupCustomAppNames(unittest.TestCase):
 
         mckp = Mackup()
         assert mckp.get_apps_to_backup(ApplicationsDatabase()) == {"my-app", "vim"}
+
+    def test_get_apps_to_backup_unknown_ignored_app_errors_cleanly(self):
+        # An ignored app that isn't found must not be synced silently
+        for sync_section in ("", "[applications_to_sync]\nvim\n"):
+            with self.subTest(sync_section=sync_section):
+                with open(os.path.join(self.home, ".mackup.cfg"), "w") as f:
+                    f.write(
+                        "[storage]\n"
+                        "engine = file_system\n"
+                        "path = some/folder\n"
+                        f"{sync_section}"
+                        "[applications_to_ignore]\n"
+                        "my-app\n"
+                        "telegram_macos\n",
+                    )
+
+                with pytest.raises(SystemExit) as excinfo:
+                    Mackup().get_apps_to_backup(ApplicationsDatabase())
+
+                assert "configuration file: telegram_macos\n" in str(excinfo.value)

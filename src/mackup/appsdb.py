@@ -95,8 +95,9 @@ class ApplicationsDatabase:
                 + "".join(f"  {path}\n" for path in sorted(misnamed_files))
                 + "Only use lowercase letters (a-z), digits and dashes before"
                 " .cfg, and start with a letter or a digit, e.g. my-app.cfg\n"
-                "If your Mackup folder has a copy of the file, rename it there"
-                " too, or the next restore will bring the old name back.",
+                "If the file is both in your home folder and in your Mackup"
+                " folder, rename both. If the old name is listed in your"
+                " .mackup.cfg, update it there too.",
             )
 
     @staticmethod

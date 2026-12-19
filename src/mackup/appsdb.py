@@ -26,8 +26,9 @@ class ApplicationsDatabase:
         self.apps: dict[str, dict[str, str | set[str]]] = {}
 
         for config_file in ApplicationsDatabase.get_config_files(custom_apps_dir):
+            # App names are plain text, so a "%" has no special meaning in them
             config: configparser.ConfigParser = configparser.ConfigParser(
-                allow_no_value=True,
+                allow_no_value=True, interpolation=None,
             )
 
             # Needed to not lowercase the configuration_files in the ini files

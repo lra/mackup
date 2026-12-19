@@ -261,6 +261,9 @@ bin
 Note that Mackup assumes the file paths listed here are relative to your home
 directory.
 
+The `name` is plain text, displayed exactly as you write it. Characters like `%`
+don't need to be escaped.
+
 You can run mackup to see if they are listed:
 
 ```bash

@@ -261,8 +261,14 @@ bin
 Note that Mackup assumes the file paths listed here are relative to your home
 directory.
 
-The `name` is plain text, displayed exactly as you write it. Characters like `%`
-don't need to be escaped.
+An application has two names:
+
+- The name of its `.cfg` file, without the extension, e.g. `my-files`. You use it
+  in the command line and in `.mackup.cfg`. It can only contain lowercase letters
+  (`a-z`), digits and dashes, and must start with a letter or a digit.
+- The `name` property inside the file, e.g. `My personal synced files and dirs`.
+  It is only displayed, so it can contain any character, like spaces, accents or
+  `%`, and nothing needs to be escaped.
 
 You can run mackup to see if they are listed:
 

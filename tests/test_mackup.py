@@ -46,13 +46,12 @@ class TestMackupCustomAppNames(unittest.TestCase):
 
         custom_apps_dir = os.path.join(self.home, ".mackup")
         os.makedirs(custom_apps_dir)
-        for app_name in ("MyApp", "OtherApp"):
+        for app_name in ("my-app", "other-app"):
             with open(os.path.join(custom_apps_dir, f"{app_name}.cfg"), "w") as f:
                 f.write(f"[application]\nname = {app_name}\n")
 
-    def test_get_apps_to_backup_matches_custom_apps_ignoring_case(self):
-        # The config file lowercases the names it reads: MyApp must still be
-        # found, and OtherApp still ignored
+    def test_get_apps_to_backup_ignores_case_in_config(self):
+        # App names are always lowercase, but the config file accepts capitals
         with open(os.path.join(self.home, ".mackup.cfg"), "w") as f:
             f.write(
                 "[storage]\n"
@@ -60,13 +59,13 @@ class TestMackupCustomAppNames(unittest.TestCase):
                 "path = some/folder\n"
                 "\n"
                 "[applications_to_sync]\n"
-                "MyApp\n"
-                "OtherApp\n"
+                "My-App\n"
+                "Other-App\n"
                 "vim\n"
                 "\n"
                 "[applications_to_ignore]\n"
-                "OtherApp\n",
+                "Other-App\n",
             )
 
         mckp = Mackup()
-        assert mckp.get_apps_to_backup(ApplicationsDatabase()) == {"MyApp", "vim"}
+        assert mckp.get_apps_to_backup(ApplicationsDatabase()) == {"my-app", "vim"}

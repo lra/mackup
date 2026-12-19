@@ -3,59 +3,89 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+import pytest
+
 from mackup.appsdb import ApplicationsDatabase
 
 
-class TestMatchAppName(unittest.TestCase):
+class TestAppNames(unittest.TestCase):
     def setUp(self):
-        realpath = os.path.dirname(os.path.realpath(__file__))
-        patcher = patch.dict(os.environ, {"HOME": os.path.join(realpath, "fixtures")})
+        tmpdir = tempfile.TemporaryDirectory()
+        self.addCleanup(tmpdir.cleanup)
+        self.home = tmpdir.name
+
+        patcher = patch.dict(os.environ, {"HOME": self.home})
         patcher.start()
         self.addCleanup(patcher.stop)
 
-        # these may be set on some user's systems
+        # this may be set on some user's systems
         os.environ.pop("XDG_CONFIG_HOME", None)
-        os.environ.pop("MACKUP_CONFIG", None)
 
-        self.app_db = ApplicationsDatabase()
-        for app_name in ("Vim", "MyApp", "Twin", "TWIN"):
-            self.app_db.apps[app_name] = {"name": app_name}
+    def add_app(self, filename, name="My App"):
+        path = os.path.join(self.home, filename)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(f"[application]\nname = {name}\n")
+            f.write("[configuration_files]\n.my-app\n")
+        return path
 
-    def test_exact_match_wins(self):
-        assert self.app_db.match_app_name("vim") == "vim"
-
-    def test_matches_ignoring_case(self):
-        assert self.app_db.match_app_name("myapp") == "MyApp"
-
-    def test_unknown_or_ambiguous_name_is_returned_as_is(self):
-        assert self.app_db.match_app_name("no-such-app") == "no-such-app"
-        assert self.app_db.match_app_name("twin") == "twin"
-
-
-class TestPlainTextAppName(unittest.TestCase):
-    def test_percent_signs_are_kept_as_written(self):
-        names = (
+    def test_display_name_is_plain_text(self):
+        for name in (
             "100% Local",
             "100%% Local",
             "Trailing %",
             "50%(off) App",
             "App %(beta)s",
             "App %(name)s",
-        )
-        with (
-            tempfile.TemporaryDirectory() as home,
-            patch.dict(os.environ, {"HOME": home}),
+            "#1 App; [a=b]: c",
         ):
-            # this may be set on some user's systems
-            os.environ.pop("XDG_CONFIG_HOME", None)
+            with self.subTest(name=name):
+                self.add_app("my-app.cfg", name)
 
-            for name in names:
-                with self.subTest(name=name):
-                    with open(os.path.join(home, "my-app.cfg"), "w") as f:
-                        f.write(f"[application]\nname = {name}\n")
-                        f.write("[configuration_files]\n.my-app\n")
+                app_db = ApplicationsDatabase(custom_apps_dir=self.home)
 
-                    app_db = ApplicationsDatabase(custom_apps_dir=home)
+                assert app_db.get_name("my-app") == name
+                assert app_db.get_files("my-app") == {".my-app"}
 
-                    assert app_db.get_name("my-app") == name
-                    assert app_db.get_files("my-app") == {".my-app"}
+    def test_valid_file_names(self):
+        for app_name in ("vim", "my-app", "1password-4", "7"):
+            with self.subTest(app_name=app_name):
+                self.add_app(f"{app_name}.cfg")
+
+                app_db = ApplicationsDatabase(custom_apps_dir=self.home)
+
+                assert app_db.get_name(app_name) == "My App"
+
+    def test_invalid_file_names(self):
+        for app_name in (
+            "MyApp",
+            "my_app",
+            "my.app",
+            "my app",
+            "100%",
+            "caf\u00e9",
+            "a=b",
+            "#app",
+            "[app]",
+            "-app",
+            "app\n",
+            "",
+        ):
+            with self.subTest(app_name=app_name):
+                path = self.add_app(f"{app_name}.cfg")
+
+                with pytest.raises(SystemExit) as excinfo:
+                    ApplicationsDatabase(custom_apps_dir=self.home)
+
+                assert f"  {path}\n" in str(excinfo.value)
+                os.remove(path)
+
+    def test_all_invalid_file_names_are_reported(self):
+        paths = [self.add_app("MyApp.cfg"), self.add_app("other_app.cfg")]
+        self.add_app("my-app.cfg")
+
+        with pytest.raises(SystemExit) as excinfo:
+            ApplicationsDatabase(custom_apps_dir=self.home)
+
+        for path in paths:
+            assert path in str(excinfo.value)
+        assert "  " + os.path.join(self.home, "my-app.cfg") not in str(excinfo.value)

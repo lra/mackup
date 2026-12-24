@@ -268,3 +268,21 @@ class TestConfig(unittest.TestCase):
     def test_config_old_config(self):
         with pytest.raises(SystemExit):
             Config("mackup-old-config.cfg")
+
+
+@pytest.mark.parametrize("xdg_config_home", [None, ""], ids=["unset", "empty"])
+def test_config_discovery_uses_default_xdg_home(tmp_path, monkeypatch, xdg_config_home):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.delenv("MACKUP_CONFIG", raising=False)
+    if xdg_config_home is None:
+        monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    else:
+        monkeypatch.setenv("XDG_CONFIG_HOME", xdg_config_home)
+
+    config_path = tmp_path / ".config/mackup/mackup.cfg"
+    config_path.parent.mkdir(parents=True)
+    config_path.write_text(
+        "[storage]\nengine = file_system\npath = .\ndirectory = XDGBackup\n",
+    )
+
+    assert Config().directory == "XDGBackup"

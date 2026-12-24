@@ -54,7 +54,7 @@ class ApplicationProfile:
         Algorithm:
             for config_file
                 if config_file exists and is a real file/folder
-                    if home/file is a symlink pointing to mackup/file
+                    if home/file and mackup/file are the same file
                         skip (already backed up via link install)
                     if exists mackup/file
                         are you sure?
@@ -67,12 +67,10 @@ class ApplicationProfile:
 
             # If config_file exists and is a real file/folder
             if (os.path.isfile(home_filepath) or os.path.isdir(home_filepath)):
-                # Check if home file is a symlink pointing to mackup file
-                # (already backed up via link install)
-                if (
-                    os.path.islink(home_filepath)
-                    and os.path.exists(mackup_filepath)
-                    and os.path.samefile(home_filepath, mackup_filepath)
+                # Check if home file is the mackup file (already backed up via
+                # link install). The link can also be one of its parent folders
+                if os.path.exists(mackup_filepath) and os.path.samefile(
+                    home_filepath, mackup_filepath,
                 ):
                     if self.verbose:
                         print(
@@ -130,6 +128,8 @@ class ApplicationProfile:
         Algorithm:
             for config_file
                 if config_file exists in mackup and is a real file/folder
+                    if home/file is mackup/file, via a linked parent folder
+                        skip
                     if exists home/file
                         are you sure?
                         if sure
@@ -141,6 +141,20 @@ class ApplicationProfile:
 
             # If config_file exists in mackup and is a real file/folder
             if (os.path.isfile(mackup_filepath) or os.path.isdir(mackup_filepath)):
+                # If a parent folder is linked to the Mackup folder, deleting the
+                # home file would delete the backup
+                if (
+                    os.path.exists(home_filepath)
+                    and not os.path.islink(home_filepath)
+                    and os.path.samefile(home_filepath, mackup_filepath)
+                ):
+                    if self.verbose:
+                        print(
+                            f"Skipping {home_filepath}\n"
+                            f"  already linked to\n  {mackup_filepath}",
+                        )
+                    continue
+
                 if self.verbose:
                     print(
                         f"Recovering\n  {mackup_filepath}\n  to\n  {home_filepath} ...",
@@ -205,8 +219,7 @@ class ApplicationProfile:
 
             # If the file exists and is not already a link pointing to Mackup
             if (os.path.isfile(home_filepath) or os.path.isdir(home_filepath)) and not (
-                os.path.islink(home_filepath)
-                and (os.path.isfile(mackup_filepath) or os.path.isdir(mackup_filepath))
+                (os.path.isfile(mackup_filepath) or os.path.isdir(mackup_filepath))
                 and os.path.samefile(home_filepath, mackup_filepath)
             ):
                 if self.verbose:
@@ -291,8 +304,7 @@ class ApplicationProfile:
                 mackup_filepath,
             )
             pointing_to_mackup: bool = (
-                os.path.islink(home_filepath)
-                and os.path.exists(mackup_filepath)
+                os.path.exists(mackup_filepath)
                 and os.path.exists(home_filepath)
                 and os.path.samefile(mackup_filepath, home_filepath)
             )

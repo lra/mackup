@@ -451,5 +451,40 @@ class TestCLI(unittest.TestCase):
         assert os.path.samefile(self.test_file_path, mackup_file)
 
 
+@pytest.fixture
+def dry_run_storage(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    monkeypatch.setattr(utils, "FORCE_YES", False)
+    (tmp_path / ".mackup.cfg").write_text(
+        "[storage]\nengine = file_system\npath = storage\n",
+    )
+    (tmp_path / ".vimrc").write_text("set number\n")
+    return tmp_path / "storage"
+
+
+@pytest.mark.parametrize("action", [["backup"], ["link", "install"]])
+@pytest.mark.parametrize("force", [[], ["--force"]], ids=["interactive", "forced"])
+@pytest.mark.parametrize("storage_exists", [True, False], ids=["ready", "missing"])
+def test_backup_dry_run(action, force, storage_exists, dry_run_storage, capsys):
+    if storage_exists:
+        dry_run_storage.mkdir()
+
+    argv = ["mackup", "--dry-run", *force, *action, "vim"]
+    with (
+        patch("sys.argv", argv),
+        patch("mackup.utils.confirm", return_value=True) as confirm,
+    ):
+        if storage_exists:
+            main()
+            assert " .vimrc ..." in capsys.readouterr().out
+        else:
+            with pytest.raises(SystemExit, match="Unable to find the storage folder"):
+                main()
+
+    assert not (dry_run_storage / "Mackup").exists()
+    confirm.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -77,9 +77,41 @@ def delete(filepath: str) -> None:
         shutil.rmtree(filepath)
 
 
+def ignore_sockets_and_named_pipes(folder: str, names: list[str]) -> set[str]:
+    """
+    List the sockets and named pipes of a folder, to be ignored by a copy.
+
+    They hold no data and can't be copied. The application that uses them creates
+    them again.
+
+    Args:
+        folder (str): Folder being copied
+        names (list): Names of the files and folders it contains
+
+    Returns:
+        (set): Names of the sockets and named pipes
+    """
+    ignored: set[str] = set()
+
+    for name in names:
+        filepath = os.path.join(folder, name)
+        try:
+            mode = os.stat(filepath).st_mode
+        except OSError:
+            # e.g. a broken link, let the copy handle it
+            continue
+        if stat.S_ISSOCK(mode) or stat.S_ISFIFO(mode):
+            print(f"Warning: skipping {filepath}, it is a socket or a named pipe")
+            ignored.add(name)
+
+    return ignored
+
+
 def copy(src: str, dst: str) -> None:
     """
     Copy a file or a folder (recursively) from src to dst.
+
+    The sockets and named pipes of a folder are skipped.
 
     For the sake of simplicity, both src and dst must be absolute path and must
     include the filename of the file or folder.
@@ -111,7 +143,13 @@ def copy(src: str, dst: str) -> None:
 
     # We need to copy a whole folder
     elif os.path.isdir(src):
-        shutil.copytree(src, dst, dirs_exist_ok=True, copy_function=shutil.copy)
+        shutil.copytree(
+            src,
+            dst,
+            ignore=ignore_sockets_and_named_pipes,
+            copy_function=shutil.copy,
+            dirs_exist_ok=True,
+        )
 
     # What the heck is this?
     else:

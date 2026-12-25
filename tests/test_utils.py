@@ -1,6 +1,7 @@
 import functools
 import os
 import platform
+import socket
 import sqlite3
 import stat
 import subprocess
@@ -258,6 +259,35 @@ class TestMackup(unittest.TestCase):
         # Let's clean up
         utils.delete(src_folder)
         utils.delete(dst_folder)
+
+    def test_copy_dir_skips_sockets_and_named_pipes(self):
+        """The rest of the folder is copied, and each skipped file is reported."""
+        with tempfile.TemporaryDirectory() as tmp:
+            src = os.path.join(tmp, "src")
+            dst = os.path.join(tmp, "dst")
+            subfolder = os.path.join(src, "subfolder")
+            os.makedirs(subfolder)
+            for folder in (src, subfolder):
+                with open(os.path.join(folder, "config"), "w") as config:
+                    config.write("my settings")
+            special_files = [
+                os.path.join(src, "socket"),
+                os.path.join(src, "link_to_socket"),
+                os.path.join(subfolder, "pipe"),
+            ]
+            with socket.socket(socket.AF_UNIX) as sock:
+                sock.bind(special_files[0])
+            os.symlink(special_files[0], special_files[1])
+            os.mkfifo(special_files[2])
+
+            with patch("builtins.print") as mock_print:
+                utils.copy(src, dst)
+
+            assert sorted(os.listdir(dst)) == ["config", "subfolder"]
+            assert os.listdir(os.path.join(dst, "subfolder")) == ["config"]
+            output = "\n".join(call.args[0] for call in mock_print.call_args_list)
+            for special_file in special_files:
+                assert f"skipping {special_file}," in output
 
     def test_link_file(self):
         # Create a tmp file

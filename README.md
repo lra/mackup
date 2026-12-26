@@ -262,6 +262,7 @@ See the [README](doc/README.md) file in the doc directory for more info.
 - [Aspell](http://aspell.net/)
 - [Atlantis](http://www.riverdark.net/atlantis/)
 - [Atom](https://atom.io/)
+- [AtomCode](https://atomcode.atomgit.com/)
 - [Audacious](http://audacious-media-player.org/)
 - [AusKey](https://abr.gov.au/AUSkey/)
 - [Autokey](https://code.google.com/p/autokey/)

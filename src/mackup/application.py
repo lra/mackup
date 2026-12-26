@@ -6,6 +6,7 @@ Mackup. Name, files, ...
 """
 
 import os
+import shutil
 
 from . import utils
 from .mackup import Mackup
@@ -122,6 +123,11 @@ class ApplicationProfile:
                         f"Error: Unable to copy file from {home_filepath} to "
                         f"{mackup_filepath} due to permission issue: {e}",
                     )
+                except shutil.Error as e:
+                    # A folder is copied as far as possible, then the
+                    # failures are raised together
+                    for failed_path, _, reason in e.args[0]:
+                        print(f"Error: Unable to copy {failed_path}: {reason}")
 
     def copy_files_from_mackup_folder(self) -> None:
         """
@@ -181,6 +187,11 @@ class ApplicationProfile:
                         f"Error: Unable to copy file from {mackup_filepath} to "
                         f"{home_filepath} due to permission issue: {e}",
                     )
+                except shutil.Error as e:
+                    # A folder is copied as far as possible, then the
+                    # failures are raised together
+                    for failed_path, _, reason in e.args[0]:
+                        print(f"Error: Unable to copy {failed_path}: {reason}")
 
     def link_install(self) -> None:
         """

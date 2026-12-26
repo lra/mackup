@@ -693,6 +693,45 @@ class TestApplicationProfile(unittest.TestCase):
         assert os.path.islink(home_filepath)
         assert not os.path.exists(home_filepath)
 
+    def _make_folder_with_broken_link(self, parent):
+        """Create a folder with a broken link, and a file to process next."""
+        self.app_profile.files = [".testfolder", ".testnext"]
+        folder = os.path.join(parent, ".testfolder")
+        os.mkdir(folder)
+        os.symlink(os.path.join(folder, "missing"), os.path.join(folder, "broken"))
+        for filepath in (
+            os.path.join(folder, "config"),
+            os.path.join(parent, ".testnext"),
+        ):
+            with open(filepath, "w") as f:
+                f.write("my settings")
+
+    def test_copy_files_to_mackup_folder_continues_after_broken_link(self):
+        """backup reports a broken link in a folder and goes on."""
+        self._make_folder_with_broken_link(self.temp_home)
+        mackup_folder = self.mock_mackup.mackup_folder
+
+        with patch("sys.stdout", new_callable=StringIO) as output:
+            self.app_profile.copy_files_to_mackup_folder()
+
+        broken = os.path.join(self.temp_home, ".testfolder", "broken")
+        assert f"Error: Unable to copy {broken}" in output.getvalue()
+        assert os.path.isfile(os.path.join(mackup_folder, ".testfolder", "config"))
+        assert os.path.isfile(os.path.join(mackup_folder, ".testnext"))
+
+    def test_copy_files_from_mackup_folder_continues_after_broken_link(self):
+        """restore reports a broken link in a folder and goes on."""
+        mackup_folder = self.mock_mackup.mackup_folder
+        self._make_folder_with_broken_link(mackup_folder)
+
+        with patch("sys.stdout", new_callable=StringIO) as output:
+            self.app_profile.copy_files_from_mackup_folder()
+
+        broken = os.path.join(mackup_folder, ".testfolder", "broken")
+        assert f"Error: Unable to copy {broken}" in output.getvalue()
+        assert os.path.isfile(os.path.join(self.temp_home, ".testfolder", "config"))
+        assert os.path.isfile(os.path.join(self.temp_home, ".testnext"))
+
 
 if __name__ == "__main__":
     unittest.main()

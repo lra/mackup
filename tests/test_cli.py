@@ -4,6 +4,7 @@ import os
 import shutil
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -334,6 +335,27 @@ class TestCLI(unittest.TestCase):
         assert os.path.exists(backed_up_file)
         with open(backed_up_file) as f:
             assert f.read() == "test_config=value\n"
+
+    def test_backup_zsh_with_xdg_startup_files(self):
+        """Back up the home .zshenv and the XDG .zshrc, but not shell history."""
+        home = Path(self.test_home)
+        xdg = home / "xdg"
+        zsh = xdg / "zsh"
+        zsh.mkdir(parents=True)
+        (home / ".zshenv").write_text('export ZDOTDIR="$XDG_CONFIG_HOME/zsh"\n')
+        (zsh / ".zshrc").write_text("setopt autocd\n")
+        (zsh / ".zsh_history").write_text("pwd\n")
+
+        with (
+            patch.dict(os.environ, XDG_CONFIG_HOME=str(xdg), ZDOTDIR=str(zsh)),
+            patch("sys.argv", ["mackup", "backup", "zsh"]),
+        ):
+            main()
+
+        backup = Path(self.mackup_folder)
+        assert (backup / ".zshenv").is_file()
+        assert (backup / "xdg/zsh/.zshrc").read_text() == "setopt autocd\n"
+        assert not (backup / "xdg/zsh/.zsh_history").exists()
 
     def test_backup_unsupported_app_exits_with_error(self):
         """mackup backup <unknown> exits with an error and backs nothing up."""
